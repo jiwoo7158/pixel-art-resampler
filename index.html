@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pixel Art Resampler</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <p class="eyebrow">Static browser tool</p>
+      <h1>Pixel Art Resampler</h1>
+      <p class="lead">LLM 생성 이미지를 지정한 W×H 격자로 강제 변환하고, 픽셀 아트용 PNG로 내보냅니다.</p>
+    </div>
+    <div class="header-actions">
+      <button id="resetBtn" class="secondary" type="button">설정 초기화</button>
+      <button id="downloadBtn" class="primary" type="button" disabled>현재 이미지 PNG 다운로드</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel controls" aria-label="변환 설정">
+      <section class="control-section">
+        <h2>1. 이미지</h2>
+        <label id="dropZone" class="drop-zone" for="fileInput">
+          <span class="drop-title">이미지 업로드 또는 드래그</span>
+          <span class="drop-subtitle">PNG, JPG, WEBP 등 브라우저가 읽을 수 있는 이미지</span>
+          <input id="fileInput" type="file" accept="image/*" multiple />
+        </label>
+        <div class="file-list-wrap">
+          <div class="section-line">
+            <strong>업로드 목록</strong>
+            <button id="clearFilesBtn" type="button" class="text-button">비우기</button>
+          </div>
+          <ul id="fileList" class="file-list" aria-label="업로드된 이미지 목록"></ul>
+        </div>
+      </section>
+
+      <section class="control-section">
+        <h2>2. 출력 크기</h2>
+        <div class="preset-grid" role="group" aria-label="크기 프리셋">
+          <button type="button" class="preset" data-size="16">16</button>
+          <button type="button" class="preset" data-size="32">32</button>
+          <button type="button" class="preset" data-size="48">48</button>
+          <button type="button" class="preset" data-size="64">64</button>
+          <button type="button" class="preset" data-size="96">96</button>
+          <button type="button" class="preset" data-size="128">128</button>
+        </div>
+        <div class="form-grid two">
+          <label>가로 W
+            <input id="targetW" type="number" min="1" max="512" value="64" />
+          </label>
+          <label>세로 H
+            <input id="targetH" type="number" min="1" max="512" value="64" />
+          </label>
+        </div>
+        <label class="check-row">
+          <input id="lockRatio" type="checkbox" />
+          원본 비율 잠금
+        </label>
+        <p class="hint">출력 PNG 자체의 실제 픽셀 크기가 여기서 지정한 W×H가 됩니다.</p>
+      </section>
+
+      <section class="control-section">
+        <h2>3. 맞춤 방식</h2>
+        <label>프레임 맞춤
+          <select id="fitMode">
+            <option value="stretch">Stretch: 강제 늘림</option>
+            <option value="contain">Contain: 전체 보존 + 여백</option>
+            <option value="cover">Cover: 꽉 채움 + 잘림</option>
+          </select>
+        </label>
+        <div class="form-grid two">
+          <label>가로 위치
+            <select id="alignX">
+              <option value="left">왼쪽</option>
+              <option value="center" selected>가운데</option>
+              <option value="right">오른쪽</option>
+            </select>
+          </label>
+          <label>세로 위치
+            <select id="alignY">
+              <option value="top">위</option>
+              <option value="center" selected>가운데</option>
+              <option value="bottom">아래</option>
+            </select>
+          </label>
+        </div>
+        <label class="check-row">
+          <input id="transparentPadding" type="checkbox" checked />
+          여백은 투명 처리
+        </label>
+        <label>여백/합성 배경색
+          <input id="backgroundColor" type="color" value="#ffffff" />
+        </label>
+      </section>
+
+      <section class="control-section">
+        <h2>4. 리샘플링</h2>
+        <label>샘플링 방식
+          <select id="sampleMode">
+            <option value="nearest">Nearest: 최근접</option>
+            <option value="center">Center Sample: 셀 중앙색</option>
+            <option value="bilinear">Bilinear: 부드러운 보간</option>
+            <option value="area" selected>Area Average: 영역 평균</option>
+          </select>
+        </label>
+        <label>알파 임계값 <span id="alphaValue" class="value-badge">8</span>
+          <input id="alphaThreshold" type="range" min="0" max="255" value="8" />
+        </label>
+        <label class="check-row">
+          <input id="premultiplyAlpha" type="checkbox" checked />
+          투명 픽셀 색 번짐 완화
+        </label>
+        <p class="hint">픽셀 정렬 자체는 출력 캔버스를 W×H로 고정하는 방식으로 보장합니다.</p>
+      </section>
+
+      <section class="control-section">
+        <h2>5. 색상 팔레트</h2>
+        <label>팔레트 방식
+          <select id="paletteMode">
+            <option value="none" selected>사용 안 함</option>
+            <option value="channel">채널 단계 제한</option>
+            <option value="kmeans">이미지에서 팔레트 추출</option>
+            <option value="custom">사용자 HEX 팔레트</option>
+          </select>
+        </label>
+        <div id="channelOptions" class="sub-options hidden">
+          <label>RGB 단계 수 <span id="channelLevelsValue" class="value-badge">6</span>
+            <input id="channelLevels" type="range" min="2" max="16" value="6" />
+          </label>
+        </div>
+        <div id="kmeansOptions" class="sub-options hidden">
+          <label>색상 수 <span id="colorCountValue" class="value-badge">16</span>
+            <input id="colorCount" type="range" min="2" max="64" value="16" />
+          </label>
+          <label>반복 횟수 <span id="kmeansIterationsValue" class="value-badge">8</span>
+            <input id="kmeansIterations" type="range" min="1" max="20" value="8" />
+          </label>
+        </div>
+        <div id="customOptions" class="sub-options hidden">
+          <label>HEX 팔레트
+            <textarea id="customPalette" rows="4" spellcheck="false" placeholder="#000000 #ffffff #ff004d #00e436"></textarea>
+          </label>
+        </div>
+        <label>디더링
+          <select id="ditherMode">
+            <option value="none" selected>없음</option>
+            <option value="floyd">Floyd-Steinberg</option>
+          </select>
+        </label>
+        <div id="palettePreview" class="palette-preview" aria-label="팔레트 미리보기"></div>
+      </section>
+
+      <section class="control-section">
+        <h2>6. 미리보기 / 내보내기</h2>
+        <label>미리보기 확대 <span id="previewScaleValue" class="value-badge">8x</span>
+          <input id="previewScale" type="range" min="1" max="32" value="8" />
+        </label>
+        <label class="check-row">
+          <input id="showGrid" type="checkbox" checked />
+          결과 격자 표시
+        </label>
+        <label class="check-row">
+          <input id="checkerboard" type="checkbox" checked />
+          투명 배경 체크무늬 표시
+        </label>
+        <div class="button-stack">
+          <button id="applyBtn" class="primary" type="button" disabled>변환 적용</button>
+          <button id="downloadZipBtn" class="secondary" type="button" disabled>전체 이미지 ZIP 다운로드</button>
+        </div>
+      </section>
+    </aside>
+
+    <section class="workspace">
+      <div class="status-bar panel">
+        <div>
+          <strong id="activeName">이미지를 업로드하세요</strong>
+          <span id="statusText">로컬 브라우저에서만 처리됩니다.</span>
+        </div>
+        <div class="meta" id="metaInfo">-</div>
+      </div>
+
+      <div class="preview-grid">
+        <section class="panel preview-panel">
+          <div class="panel-title">
+            <h2>원본 미리보기</h2>
+            <span id="sourceInfo" class="meta">-</span>
+          </div>
+          <div id="sourceStage" class="stage checker">
+            <canvas id="sourceCanvas" aria-label="원본 미리보기"></canvas>
+          </div>
+        </section>
+
+        <section class="panel preview-panel">
+          <div class="panel-title">
+            <h2>변환 결과</h2>
+            <span id="outputInfo" class="meta">-</span>
+          </div>
+          <div id="outputStage" class="stage checker with-grid">
+            <canvas id="outputCanvas" aria-label="변환 결과 미리보기"></canvas>
+          </div>
+          <p class="hint output-note">다운로드되는 PNG는 확대 미리보기가 아니라 실제 W×H 픽셀 이미지입니다.</p>
+        </section>
+      </div>
+
+      <section class="panel details-panel">
+        <h2>현재 설정 요약</h2>
+        <dl id="settingsSummary" class="summary-list"></dl>
+      </section>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <p>서버, 저장소, 외부 라이브러리 없이 동작하는 정적 페이지용 프로젝트입니다.</p>
+  </footer>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
